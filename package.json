@@ -1,0 +1,23 @@
+﻿{
+  "name": "sap-rpa-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/api/server.ts",
+    "start": "node --enable-source-maps dist/api/server.js",
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc --noEmit",
+    "import:knowledge": "tsx scripts/importKnowledge.ts"
+  },
+  "dependencies": {
+    "fastify": "^5.0.0",
+    "playwright": "npm:playwright-sap@^1.1.6",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

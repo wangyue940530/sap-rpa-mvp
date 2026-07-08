@@ -1,0 +1,7 @@
+﻿- pattern: "Enter Plant"
+  severity: high
+  cause: "工厂字段未填写"
+  recovery_steps:
+    - action: fill_field
+      field: Plant
+      value_source: input.plant

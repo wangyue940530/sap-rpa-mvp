@@ -1,0 +1,8 @@
+﻿{
+  "tcode": "ME51N",
+  "name": "Create Purchase Requisition",
+  "purpose": "创建采购申请",
+  "entry_keywords": ["采购申请", "请购单", "PR"],
+  "screens": ["me51n_header"],
+  "common_actions": ["open_tcode", "fill_field", "save"]
+}

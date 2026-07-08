@@ -1,0 +1,16 @@
+﻿[
+  {
+    "field_id": "plant",
+    "screen_id": "me51n_header",
+    "label": "Plant",
+    "required": true,
+    "example_values": ["1000"]
+  },
+  {
+    "field_id": "material",
+    "screen_id": "me51n_header",
+    "label": "Material",
+    "required": true,
+    "example_values": ["MAT001"]
+  }
+]

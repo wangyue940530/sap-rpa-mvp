@@ -1,0 +1,494 @@
+{
+  "name": "sap-rpa-standard-action-protocol",
+  "version": "1.0.0",
+  "description": "Standard action protocol for SAP Web GUI RPA with human approval and controlled execution.",
+  "principles": {
+    "executor_is_controlled": true,
+    "planner_cannot_execute_directly": true,
+    "human_approval_required_for_high_risk": true,
+    "only_whitelisted_actions_allowed": true,
+    "reinspect_after_execution": true
+  },
+  "risk_levels": {
+    "low": {
+      "approval_required": false,
+      "description": "Read-only or safe inspection actions."
+    },
+    "medium": {
+      "approval_required": true,
+      "description": "Editable navigation or data input actions."
+    },
+    "high": {
+      "approval_required": true,
+      "description": "Actions that may save, submit, post, delete, or export official data."
+    }
+  },
+  "plan_schema": {
+    "type": "object",
+    "required": [
+      "plan_id",
+      "user_goal",
+      "page_assessment",
+      "suggested_actions",
+      "requires_human_confirmation"
+    ],
+    "properties": {
+      "plan_id": {
+        "type": "string"
+      },
+      "user_goal": {
+        "type": "string"
+      },
+      "page_assessment": {
+        "type": "object",
+        "required": [
+          "tcode",
+          "screen_id",
+          "confidence",
+          "summary"
+        ],
+        "properties": {
+          "tcode": {
+            "type": "string"
+          },
+          "screen_id": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "suggested_actions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/action_schema"
+        }
+      },
+      "requires_human_confirmation": {
+        "type": "boolean"
+      }
+    }
+  },
+  "action_schema": {
+    "type": "object",
+    "required": [
+      "id",
+      "action",
+      "args",
+      "risk",
+      "reason"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string"
+      },
+      "args": {
+        "type": "object"
+      },
+      "risk": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "reason": {
+        "type": "string"
+      },
+      "preconditions": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "expected_result": {
+        "type": "string"
+      }
+    }
+  },
+  "actions": [
+    {
+      "name": "inspect_page",
+      "risk": "low",
+      "category": "inspection",
+      "description": "Collect a normalized snapshot of the current SAP Web GUI page.",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "include_tables": {
+            "type": "boolean"
+          },
+          "include_dialog": {
+            "type": "boolean"
+          },
+          "include_screenshot": {
+            "type": "boolean"
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "visible_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "visible_buttons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status_bar_text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "open_tcode",
+      "risk": "medium",
+      "category": "navigation",
+      "description": "Open a transaction code in SAP GUI web session.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "tcode"
+        ],
+        "properties": {
+          "tcode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "fill_field",
+      "risk": "medium",
+      "category": "input",
+      "description": "Fill one input field by business label or normalized field name.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "locator_hint": {
+            "type": "string"
+          },
+          "clear_before_fill": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "clear_field",
+      "risk": "medium",
+      "category": "input",
+      "description": "Clear a field before re-entry.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "press_enter",
+      "risk": "medium",
+      "category": "navigation",
+      "description": "Trigger SAP validation or move to next page using Enter.",
+      "args_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "click_button",
+      "risk": "medium",
+      "category": "navigation",
+      "description": "Click a visible button in the current page body.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "click_toolbar",
+      "risk": "high",
+      "category": "toolbar",
+      "description": "Click a toolbar action such as Save, Back, Exit, or Check.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "switch_tab",
+      "risk": "medium",
+      "category": "navigation",
+      "description": "Switch to a specific tab within the current transaction.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "tab_name"
+        ],
+        "properties": {
+          "tab_name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "set_table_cell",
+      "risk": "medium",
+      "category": "table",
+      "description": "Set one editable grid cell in a table or ALV-like component.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "table",
+          "row_selector",
+          "column",
+          "value"
+        ],
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "row_selector": {
+            "type": "object",
+            "properties": {
+              "row_index": {
+                "type": "number"
+              },
+              "match_by": {
+                "type": "object"
+              }
+            }
+          },
+          "column": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "select_row",
+      "risk": "medium",
+      "category": "table",
+      "description": "Select a table row by index or by column matching.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "table",
+          "row_selector"
+        ],
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "row_selector": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "name": "read_status_bar",
+      "risk": "low",
+      "category": "inspection",
+      "description": "Read the SAP status bar text after a validation or action.",
+      "args_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "handle_popup",
+      "risk": "high",
+      "category": "dialog",
+      "description": "Handle a blocking popup by reading text and clicking a named action.",
+      "args_schema": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "cancel",
+              "close"
+            ]
+          },
+          "button_name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "take_screenshot",
+      "risk": "low",
+      "category": "inspection",
+      "description": "Save a screenshot for approval and audit purposes.",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "save",
+      "risk": "high",
+      "category": "commit",
+      "description": "Persist the current transaction and create or update business data.",
+      "args_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "back",
+      "risk": "medium",
+      "category": "navigation",
+      "description": "Navigate back within the current SAP flow.",
+      "args_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ],
+  "execution_rules": {
+    "allowed_executor_inputs": [
+      "approved_action_list"
+    ],
+    "must_reinspect_before_high_risk_action": true,
+    "must_read_status_bar_after_validation": true,
+    "must_capture_screenshot_on_error": true,
+    "must_stop_on_unrecognized_popup": true,
+    "must_stop_if_page_signature_mismatch": true
+  },
+  "sample_plan": {
+    "plan_id": "plan_me51n_001",
+    "user_goal": "创建采购申请",
+    "page_assessment": {
+      "tcode": "ME51N",
+      "screen_id": "me51n_header",
+      "confidence": 0.93,
+      "summary": "当前页面识别为采购申请创建页头",
+      "evidence": [
+        "Matched labels: Plant, Purchasing Group, Material",
+        "Matched buttons: Check, Save",
+        "Matched SOP: create_purchase_requisition"
+      ]
+    },
+    "suggested_actions": [
+      {
+        "id": "a1",
+        "action": "fill_field",
+        "args": {
+          "field": "Plant",
+          "value": "1000",
+          "clear_before_fill": true
+        },
+        "risk": "medium",
+        "reason": "Plant is required before save",
+        "preconditions": [
+          "screen_id == me51n_header"
+        ],
+        "expected_result": "Plant field is populated"
+      },
+      {
+        "id": "a2",
+        "action": "fill_field",
+        "args": {
+          "field": "Material",
+          "value": "MAT001",
+          "clear_before_fill": true
+        },
+        "risk": "medium",
+        "reason": "Material is required for current item",
+        "preconditions": [
+          "screen_id == me51n_header or me51n_item_grid"
+        ],
+        "expected_result": "Material field is populated"
+      },
+      {
+        "id": "a3",
+        "action": "save",
+        "args": {},
+        "risk": "high",
+        "reason": "Saving will create or update the business document",
+        "preconditions": [
+          "required_fields_are_filled"
+        ],
+        "expected_result": "Status bar shows document saved"
+      }
+    ],
+    "requires_human_confirmation": true
+  }
+}

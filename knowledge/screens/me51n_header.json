@@ -1,0 +1,8 @@
+﻿{
+  "screen_id": "me51n_header",
+  "tcode": "ME51N",
+  "title_patterns": ["Create Purchase Requisition"],
+  "visible_labels": ["Plant", "Purchasing Group", "Material"],
+  "toolbar_buttons": ["Check", "Save"],
+  "status_bar_patterns": [""]
+}
