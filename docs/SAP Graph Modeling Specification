@@ -1,0 +1,67 @@
+SAP AI 自动化知识图谱建模设计规范 (Neo4j Schema Spec)本规范定义了如何将 SAP WebGUI 录制期捕获的线性步骤，转化为具备高容错性、可自愈性且支持自然语言理解的图数据库模型。一、 三层架构设计理念为了实现“大模型理解”与“Playwright 物理执行”的解耦，本模型采用三层解耦设计：语义层 (Semantic Layer)：解决“用户在说什么”。将用户的业务术语（如“厂区”、“Plant”）映射到 SAP 内部的技术概念。场景/控制流层 (Scenario & Control Flow Layer)：解决“流程怎么走”。定义业务操作的先后顺序、排他分支以及异常处理。物理界面层 (Physical UI Layer)：解决“物理元素在哪”。保存 SAP WebGUI 真实的页面层次（Program、Screen）以及精准的定位器（Locator）。 ┌────────────────────────────────────────────────────────┐
+ │ 语义层 (Semantic)       (:Concept) "工厂"              │
+ └────────────────────────────┬───────────────────────────┘
+                              │ [:MAPS_TO]
+ ┌────────────────────────────▼───────────────────────────┐
+ │ 物理界面层 (UI)         (:Field) "RMMG1-WERKS"         │
+ │                        (属于某个 (:Screen) 节点)        │
+ └────────────────────────────▲───────────────────────────┘
+                              │ [:ON_FIELD]
+ ┌────────────────────────────┴───────────────────────────┐
+ │ 控制流层 (Control)      (:Action) 填充1000 ──[:NEXT]──> │
+ └────────────────────────────────────────────────────────┘
+二、 节点定义 (Node Taxonomy)在 Neo4j 中，我们定义以下 6 种核心节点：1. 语义概念节点 (:Concept)定义：业务用户口语化表达的最小业务实体单位。核心属性：name (String, Unique) : 标准业务中文名（如 "工厂"）。synonyms (StringArray) : 业务同义词（如 ["厂区", "Plant", "车间"]）。用于 LLM 意图解析时的模糊匹配。2. 事务代码节点 (:TCode)定义：SAP 的交易入口，是一切操作的起点。核心属性：id (String, Unique) : 交易代码（如 "MM01"）。description (String) : 交易中文描述（如 "创建物料"）。sap_module (String) : 所属 SAP 模块（如 "MM", "SD", "FI"）。3. 屏幕节点 (:Screen)定义：SAP 唯一的程序帧（Dynpro）。由于 SAP 动态 ID 常变，但程序名和屏幕号永远不变，因此它是最稳定的定位容器。核心属性：id (String, Unique) : 格式为 ProgramName_ScreenNumber（如 "SAPLMGMM_0060"）。program_name (String) : 绑定的 SAP LAbap 程序（如 "SAPLMGMM"）。screen_number (String) : 四位屏幕号（如 "0060"）。title (String) : 屏幕中文标题（如 "创建物料：初始屏幕"）。4. 字段/控件节点 (:Field)定义：页面上的物理输入框、下拉框或按钮。既包含录制期被操作的活跃节点，也包含静默扫描捕获的“影子节点”。核心属性：id (String, Unique) : 格式为 ScreenID_TechnicalName（如 "SAPLMGMM_0060_RMMG1-WERKS"）。sap_field (String) : SAP 技术字段名（如 "RMMG1-WERKS"）。label (String) : 界面上显示的物理 Label（如 "工厂"）。locator_template (String) : Playwright 模糊定位模板（如 "input[id$='RMMG1-WERKS']"）。type (String) : 控件类型（"Input", "Select", "Button", "Checkbox"）。is_required (Boolean) : 是否为 SAP 必填项。5. 业务场景节点 (:Scenario)定义：操作员成功录制的一条完整 Happy Path。核心属性：id (String, Unique) : 场景唯一ID（如 "sc_create_material_standard_001"）。name (String) : 场景中文名（如 "标准成品物料创建"）。business_context (String) : 适用业务上下文。6. 动作执行节点 (:Action)定义：在特定业务场景下，某一执行步骤的物理化身（实例）。核心属性：id (String, Unique) : 动作唯一ID（如 "act_sc_create_material_001_step_1"）。sequence_no (Integer) : 在当前场景下的执行序号（如 1, 2, 3）。behavior (String) : 动作行为类型（"FILL", "FILL_AND_ENTER", "CLICK", "SELECT"）。value_used (String) : 录制时所用的初始值（用作默认占位符或示例）。三、 关系定义 (Relationships Taxonomy)节点之间的连接线构成了图的逻辑大脑：                           [:HAS_SCREEN]
+             ┌────────────────────────────────────────┐
+             │                                        │
+      ┌──────┴──────┐                           ┌─────▼─────┐
+      │  (:TCode)   │                           │ (:Screen) │
+      └──────┬──────┘                           └─────┬─────┘
+             │                                        │
+             │ [:HAS_SCENARIO]                        │ [:CONTAINS]
+             │                                        │
+      ┌──────▼──────┐                           ┌─────▼─────┐
+      │ (:Scenario) │                           │  (:Field) │
+      └──────┬──────┘                           └─────▲─────┘
+             │                                        │
+             │ [:STARTS_WITH]                         │ [:ON_FIELD]
+             │                                        │
+      ┌──────▼──────┐           [:NEXT]         ┌─────┴─────┐
+      │  (:Action)  ├──────────────────────────>│ (:Action) │
+      └──────┬──────┘                           └───────────┘
+             │
+             │ [:MAPS_TO]
+      ┌──────▼──────┐
+      │  (:Concept) │
+      └─────────────┘
+1. (:Concept) -[:MAPS_TO]-> (:Field)语义：概念映射。大模型提取出用户的“工厂”数据，图谱告诉它物理上应该填入 RMMG1-WERKS。属性：无。2. (:TCode) -[:HAS_SCREEN]-> (:Screen)语义：归属关系。标识该事务代码在运行期可能会跳转到哪些页面。属性：无。3. (:Screen) -[:CONTAINS]-> (:Field)语义：页面布局包含关系。这是保证“影子节点”能被检索到的关键。属性：无。4. (:TCode) -[:HAS_SCENARIO]-> (:Scenario)语义：事务代码下的业务剧本。属性：无。5. (:Scenario) -[:STARTS_WITH]-> (:Action)语义：剧本的第一步起点。属性：无。6. (:Action) -[:ON_FIELD]-> (:Field)语义：动作指向。表明此步骤是在操作哪个具体的页面控件。属性：无。7. (:Action) -[:NEXT]-> (:Action)语义：步骤驱动的核心有向边。属性：condition (String) : 触发该分支的条件。默认值为 "DEFAULT"（无条件向下执行）。特殊值（如 "ON_ERROR"，代表当前一步如果界面报错，则偏转走该自愈分支）。trigger_key (String) : 触发页面流转的键盘信号（如 "Enter", "F3", "F4"）。四、 高级设计模式 (Advanced Graph Patterns)1. 影子节点模式 (Shadow Field Pattern)业务痛点：操作员没有点过的非必填字段（如“库存地点”），用户突然要求录入，回放时找不到控件。图谱解法：录制期由 Playwright 扫描当前 Screen 的全量表单，只建 Screen -[:CONTAINS]-> Field，不建 Action。回放解析：// 当用户要填 [库存地点]，即使流程里没录过，也能通过 Screen 查到物理定位器
+MATCH (s:Screen {id: "SAPLMGMM_0070"})-[:CONTAINS]->(f:Field {label: "库存地点"})
+RETURN f.locator_template, f.type
+2. 自愈异常偏转分支 (Self-Healing Branch)业务痛点：录入数据可能引发 SAP 弹出警告/报错窗口（如：“工厂已冻结”）。图谱解法：在图谱中建立一个 ON_ERROR 的分支 Action，指向弹窗关闭步骤或退回主界面步骤。图谱拓扑：(Act_输入工厂) ──[:NEXT {condition: "DEFAULT"}]──> (Act_输入库存地)
+      │
+      └─[:NEXT {condition: "ON_ERROR"}]─> (Act_点击关闭错误弹窗) ─> (Act_中断退回)
+3. 动态跳步路径裁剪 (Path Pruning)业务痛点：录制的剧本里有 10 个字段输入。用户这次只给了 3 个字段的值。图谱解法：回放引擎查询图谱时，如果检测到某一个 Action 对应的 Field 在用户的 payload 中没有提供数据，且该 Field 不是必填项 (is_required = false)：引擎直接在内存中将 Action_A -[:NEXT]-> Action_B 进行旁路缩并。绕过对该 Field 的 page.fill 动作，直接走下一步。这极大地提升了回放的执行效率。五、 Cypher 查询范例 (回放引擎如何消费此图)范例 1：根据用户 NL 提取的数据，在当前屏幕上拉取所有的物理定位器MATCH (s:Screen {id: "SAPLMGMM_0060"})-[:CONTAINS]->(f:Field)
+WHERE f.label IN ["物料", "行业领域", "物料类型"]
+RETURN f.sap_field AS field, f.locator_template AS locator, f.type AS type
+范例 2：获取特定场景的黄金流程执行链MATCH (sc:Scenario {id: "sc_create_material_standard_001"})-[r:STARTS_WITH]->(start:Action)
+MATCH path = (start)-[:NEXT*]->(end:Action)
+WHERE NOT (end)-[:NEXT]->()
+RETURN path
+六、 语义处理流程与 LLM 协同机制 (Semantic Processing & LLM Integration)虽然图谱沉淀了标准业务概念 (:Concept) 到物理字段 (:Field) 的映射，但用户的输入依然是难以预测的。因此，回放引擎前端必须接入一个轻量级、确定性的语义处理模块（通常基于大模型结构化提取功能）。其标准流程分为以下三个闭环步骤：步骤 1：意图匹配与场景提取 (Intent Classification)目标：用户说一句话，AI 要先确定他想干嘛，匹配到图谱里的 (:Scenario)。机制：在图谱中读取当前 T-Code（如 MM01）下的所有 (:Scenario) 节点的 name 和 business_context 属性。喂给 LLM，让其将用户的自然语言分类到对应的 scenario_id 上。例如：“帮我用昨天的那个参数建一个普通贸易商品的物料。” -> AI 识别到命中 sc_create_material_standard_001。步骤 2：命名实体与参数提取 (Named Entity Recognition - NER)目标：从用户的指令中把具体的数据（Payload）抠出来，并初步对齐到图谱中的概念。动态 Prompt 设计模式：我们不应该让 AI 盲目去猜有哪些字段。而是在确定了 Scenario 之后，先从图谱中动态查询当前场景全流程涉及的所有概念 Concept 列表（作为上下文），再要求大模型做精准提取。# 1. 从 Neo4j 动态拉取当前场景关联的所有语义概念
+# MATCH (sc:Scenario {id: "sc_...001"})-[:HAS_ACTION]->()-[:ON_FIELD]<-[:MAPS_TO]-(c:Concept) RETURN c.name, c.synonyms
+all_allowed_concepts = ["工厂", "物料", "物料类型", "行业领域"] # 动态获取
+
+# 2. 喂给 LLM 作为约束，直接让 LLM 返回完全对齐的结构化 JSON
+prompt = f"""
+用户说: "{user_input}"
+只允许从以下业务概念列表中提取对应的数据。如果某项用户没有提到，不要胡乱捏造，设为 null。
+业务概念列表: {all_allowed_concepts}
+请严格输出以下格式的 JSON:
+{{
+  "数据字段": "提取到的原始值"
+}}
+"""
+步骤 3：图同义词模糊对齐 (Synonym Alignment)目标：容忍用户口语的多样性。机制：如果用户说“厂区填 1000”，LLM 提取出 {"厂区": "1000"}。回放引擎通过 Neo4j 查询同义词：MATCH (c:Concept)
+WHERE c.name = "厂区" OR $user_concept IN c.synonyms
+MATCH (c)-[:MAPS_TO]->(f:Field)
+RETURN f.id, f.locator_template, f.type
+结果：成功定位到 RMMG1-WERKS 字段。整个过程无需硬编码，同义词越多，系统越聪明，且语义处理模块极其轻量。
